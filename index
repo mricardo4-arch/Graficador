@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Visualizador de Sucesiones</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #ffecd2, #fcb69f);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      background: rgba(255, 255, 255, 0.9);
+      padding: 12px 20px;
+      border-radius: 12px;
+      margin-top: 8px;
+      text-align: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+      max-width: 90%;
+    }
+
+    #main {
+      flex: 1;
+      display: flex;
+      width: 100%;
+      justify-content: center;
+      align-items: center;
+      gap: 20px;
+      overflow: hidden;
+      padding: 10px;
+    }
+
+    #graphContainer {
+      flex: 2;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      overflow: auto;
+      padding: 10px;
+    }
+
+    #analysis {
+      flex: 1;
+      background: rgba(255,255,255,0.9);
+      border-radius: 12px;
+      padding: 15px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      overflow-y: auto;
+      max-height: 90%;
+    }
+
+    #elementsArea {
+      background: rgba(255,255,255,0.9);
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 10px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      border-bottom: 1px solid #ddd;
+      padding: 4px;
+      text-align: center;
+    }
+    th {
+      background: #f1f1f1;
+      position: sticky;
+      top: 0;
+    }
+
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .hint {
+      font-size: 13px;
+      color: #444;
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Visualizador de Sucesiones</h2>
+    <p class="hint">Escribe tu sucesión usando <code>n</code> como variable. Ejemplo: <code>n^2 + 3*n - 1</code>, <code>sin(n)</code>, <code>1/(n+1)</code>.  
+    El símbolo <code>^</code> se interpreta como potencia.</p>
+    <p><strong>Fórmula:</strong> <input id="formulaInput" value="n*n+5" size="15"> |
+       <strong>Inicio:</strong> <input id="startIndex" type="number" value="1" style="width:60px"> |
+       <strong>Total:</strong> <input id="Ninput" type="number" value="20" style="width:60px"> |
+       <strong>Visibles:</strong> <input id="visibleInput" type="number" value="10" style="width:60px"></p>
+    <div class="controls">
+      <label>Zoom X:<input id="zoomX" type="range" min="0.5" max="3" step="0.1" value="1"></label>
+      <label>Zoom Y:<input id="zoomY" type="range" min="0.5" max="3" step="0.1" value="1"></label>
+      <label>Color:<input id="pointColor" type="color" value="#007bff"></label>
+    </div>
+  </header>
+
+  <div id="main">
+    <div id="graphContainer">
+      <canvas id="plotCanvas" width="700" height="500"></canvas>
+    </div>
+    <div id="analysis">
+      <h3>Análisis</h3>
+      <div id="analysisBox">Genera una sucesión para ver su análisis.</div>
+      <div id="elementsArea"></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('plotCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const formulaInput = document.getElementById('formulaInput');
+    const startIndex = document.getElementById('startIndex');
+    const Ninput = document.getElementById('Ninput');
+    const visibleInput = document.getElementById('visibleInput');
+    const zoomXInput = document.getElementById('zoomX');
+    const zoomYInput = document.getElementById('zoomY');
+    const pointColor = document.getElementById('pointColor');
+
+    const analysisBox = document.getElementById('analysisBox');
+    const elementsArea = document.getElementById('elementsArea');
+
+    let sequence = [];
+
+    function generateSequence() {
+      let formula = formulaInput.value.replace(/\^/g,"**"); // ^ como potencia
+      let start = parseInt(startIndex.value);
+      let N = parseInt(Ninput.value);
+
+      sequence = [];
+      for (let i = 0; i < N; i++) {
+        const n = start + i;
+        try {
+          let val = eval(formula.replace(/n/g, `(${n})`));
+          sequence.push({n, val});
+        } catch {
+          sequence.push({n, val: NaN});
+        }
+      }
+      updateUI();
+    }
+
+    function drawPlot() {
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      if (sequence.length === 0) return;
+
+      let visibles = parseInt(visibleInput.value);
+      let zoomX = parseFloat(zoomXInput.value);
+      let zoomY = parseFloat(zoomYInput.value);
+
+      let minY = Math.min(...sequence.map(p => p.val));
+      let maxY = Math.max(...sequence.map(p => p.val));
+      let padding = 60;
+      let xScale = (canvas.width - 2*padding)/(visibles-1) * zoomX;
+      let yScale = (canvas.height - 2*padding)/(maxY-minY) * zoomY;
+
+      // Ejes
+      ctx.strokeStyle = "#666";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padding, padding);
+      ctx.lineTo(padding, canvas.height-padding);
+      ctx.lineTo(canvas.width-padding, canvas.height-padding);
+      ctx.stroke();
+
+      // Etiquetas Y
+      ctx.fillStyle = "#333";
+      ctx.font = "12px Arial";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let i=0;i<=5;i++){
+        let yVal = minY + (maxY-minY)*i/5;
+        let yPix = canvas.height - padding - (yVal-minY)*yScale;
+        ctx.fillText(Number.isInteger(yVal)?yVal:yVal.toFixed(2), padding-5, yPix);
+        ctx.beginPath();
+        ctx.moveTo(padding-3,yPix);
+        ctx.lineTo(padding,yPix);
+        ctx.stroke();
+      }
+
+      // Etiquetas X
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      sequence.slice(0,visibles).forEach((p,i)=>{
+        let x = padding + i*xScale;
+        ctx.fillText(p.n, x, canvas.height-padding+5);
+      });
+
+      // Línea (mismo color que puntos)
+      ctx.beginPath();
+      sequence.slice(0,visibles).forEach((p,i)=>{
+        let x = padding + i*xScale;
+        let y = canvas.height - padding - (p.val-minY)*yScale;
+        if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      });
+      ctx.strokeStyle = pointColor.value;
+      ctx.lineWidth=2;
+      ctx.stroke();
+
+      // Puntos
+      sequence.slice(0,visibles).forEach((p,i)=>{
+        let x = padding + i*xScale;
+        let y = canvas.height - padding - (p.val-minY)*yScale;
+        ctx.fillStyle = pointColor.value;
+        ctx.beginPath();
+        ctx.arc(x,y,5,0,2*Math.PI);
+        ctx.fill();
+        let txtVal = Number.isInteger(p.val) ? p.val : p.val.toFixed(2);
+        ctx.fillStyle = "#000";
+        ctx.fillText(txtVal, x, y-10);
+      });
+    }
+
+    function updateUI() {
+      let visibles = parseInt(visibleInput.value);
+      let formula = formulaInput.value.replace(/\^/g,"**");
+      let start = parseInt(startIndex.value);
+      let N = parseInt(Ninput.value);
+
+      // tabla
+      let html = "<table><tr><th>n</th><th>Valor</th></tr>";
+      sequence.slice(0,visibles).forEach(p=>{
+        let valStr = (isNaN(p.val)) ? 'NaN' : (Number.isInteger(p.val) ? p.val : p.val.toFixed(3));
+        html += `<tr><td>${p.n}</td><td>${valStr}</td></tr>`;
+      });
+      html += "</table>";
+      elementsArea.innerHTML = html;
+
+      // análisis
+      let valN0 = eval(formula.replace(/n/g, `(0)`));
+      let hypoVal = eval(formula.replace(/n/g, `(${start+N})`));
+      analysisBox.innerHTML = `
+        <p><strong>Valor en n=0:</strong> ${valN0}</p>
+        <p><strong>Valor hipotético después de n=${start+N-1}:</strong> ${hypoVal}</p>
+        <p><strong>Comportamiento:</strong> ${describeBehavior()}</p>
+      `;
+
+      drawPlot();
+    }
+
+    function describeBehavior() {
+      let diffs = [];
+      for (let i=1;i<sequence.length;i++){
+        diffs.push(sequence[i].val-sequence[i-1].val);
+      }
+      if (diffs.every(d=>d>0)) return "Sucesión estrictamente creciente";
+      if (diffs.every(d=>d<0)) return "Sucesión estrictamente decreciente";
+      return "Sucesión no monótona";
+    }
+
+    [formulaInput,startIndex,Ninput,visibleInput].forEach(el =>
+      el.addEventListener('input',generateSequence)
+    );
+    [zoomXInput,zoomYInput,pointColor].forEach(el =>
+      el.addEventListener('input',drawPlot)
+    );
+
+    generateSequence();
+  </script>
+</body>
+</html>
